@@ -51,4 +51,4 @@ See the [LICENSE](LICENSE) file for more information.
 ![alt text](https://raw.githubusercontent.com/Lars27110/BeatLyrics/refs/heads/main/e429eef8-6c31-48cf-bebc-0f217fede2be.png)
 ---
 
-<sub>BeatLyrics — Bringing lyrics into Beat Saber.</sub>
+<sub>BeatLyrics — Follow the lyrics, Feel the music.</sub>
