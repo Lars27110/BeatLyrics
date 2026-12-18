@@ -7,7 +7,7 @@ Lyrics are retrieved in real time from [LRCLIB](lrclib.net) and [SimpMusic](http
 
 - 🎤 **Live Lyrics Display** — Displays song lyrics directly during gameplay.
 - ⏱️ **Synchronized Lyrics** — Lyrics are synchronized with the current song playback.
-- 🌐 **Online Lyrics Retrieval** — Fetches lyrics in real time using the SimpMusic API.
+- 🌐 **Online Lyrics Retrieval** — Fetches lyrics in real time using the LRCLIB and SimpMusic API.
 - 🎮 **Quest Support** — Designed specifically for Beat Saber on Meta Quest.
 - ⚡ **Automatic Retrieval** — Retrieves available lyrics without requiring manual input.
 
@@ -17,6 +17,11 @@ BeatLyrics uses the SimpMusic Lyrics service:
 
 - **Website:** https://lyrics.simpmusic.org/
 - **API:** `api-lyrics.simpmusic.org`
+
+  and LRCLIB Lyrics service:
+
+  - **Website:** https://lrclib.org/
+  - **API:** Same of Website
 
 Lyrics availability and synchronization depend on the data provided by the API.
 
@@ -36,6 +41,7 @@ Lyrics availability and synchronization depend on the data provided by the API.
 ## 📄 Credits
 
 - **SimpMusic** — Lyrics service and API.
+- **LRCLIB** — Lyrics service and API.
 - **Beat Saber Modding Community** — Tools and resources for Quest mod development.
 
 ## 📜 License
