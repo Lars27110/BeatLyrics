@@ -9,17 +9,17 @@ class ViewController;
 
 namespace Lyrics::UI {
 
-// Crée (une fois) le bouton "Paroles" sous le bouton Jouer et le replace.
+// Creates (once) the "Lyrics" button under the Play button and repositions it.
 void OnDetailViewEnabled(GlobalNamespace::StandardLevelDetailView* view);
 void OnDetailViewDisabled();
 
-// Replace le bouton (la mise en page du jeu peut changer après la sélection d'un morceau).
+// Repositions the button (the game's layout can change after a song is selected).
 void RepositionButton();
 
-// Met à jour le texte du bouton et la fenêtre de choix.
+// Updates the button text and the selection window.
 void Refresh();
 
-// Page "Paroles" du menu des réglages.
+// "Lyrics" page of the settings menu.
 void SettingsActivated(HMUI::ViewController* self, bool firstActivation, bool addedToHierarchy,
                        bool screenSystemEnabling);
 

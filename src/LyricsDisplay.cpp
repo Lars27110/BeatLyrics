@@ -8,9 +8,12 @@
 #include "TMPro/FontStyles.hpp"
 #include "TMPro/TMP_FontAsset.hpp"
 #include "TMPro/TextAlignmentOptions.hpp"
-#include "TMPro/TextMeshPro.hpp"
+#include "TMPro/TextMeshProUGUI.hpp"
 #include "TMPro/TextOverflowModes.hpp"
 #include "UnityEngine/AudioClip.hpp"
+#include "UnityEngine/Canvas.hpp"
+#include "UnityEngine/RenderMode.hpp"
+#include "UnityEngine/UI/CanvasScaler.hpp"
 #include "UnityEngine/AudioSource.hpp"
 #include "UnityEngine/Color.hpp"
 #include "UnityEngine/GameObject.hpp"
@@ -21,6 +24,7 @@
 #include "UnityEngine/Vector2.hpp"
 #include "UnityEngine/Vector3.hpp"
 
+#include "bsml/shared/BSML-Lite.hpp"
 #include "bsml/shared/Helpers/getters.hpp"
 
 #include <algorithm>
@@ -29,11 +33,16 @@
 namespace Lyrics::Display {
 namespace {
 
+// The lyrics live on a world-space canvas (the same technique counter mods use).
+// 1 canvas unit = 1 cm, so a font size of 30 is a 30 cm tall line.
+constexpr float kCanvasScale = 0.01f;
+constexpr float kCanvasWidth = 1000.0f;  // 10 m
+
 UnityEngine::GameObject* root = nullptr;
-TMPro::TextMeshPro* currentText = nullptr;
-TMPro::TextMeshPro* currentShadow = nullptr;
-TMPro::TextMeshPro* nextText = nullptr;
-TMPro::TextMeshPro* nextShadow = nullptr;
+TMPro::TextMeshProUGUI* currentText = nullptr;
+TMPro::TextMeshProUGUI* currentShadow = nullptr;
+TMPro::TextMeshProUGUI* nextText = nullptr;
+TMPro::TextMeshProUGUI* nextShadow = nullptr;
 
 int lastIndex = -2;
 float fade = 1.0f;
@@ -42,68 +51,82 @@ GlobalNamespace::AudioTimeSyncController* checkedFor = nullptr;
 void const* checkedLyrics = nullptr;
 bool durationOk = false;
 bool shown = false;
+GlobalNamespace::AudioTimeSyncController* loggedFor = nullptr;
 
-// Un objet Unity détruit peut garder un pointeur C++ non nul : toujours vérifier.
+// A destroyed Unity object can keep a non-null C++ pointer: always check.
 bool Alive(UnityEngine::Object* object) {
     return object != nullptr && UnityEngine::Object::IsNativeObjectAlive(object);
 }
 
-TMPro::TextMeshPro* MakeText(UnityEngine::Transform* parent, char const* name) {
-    auto* go = UnityEngine::GameObject::New_ctor(name);
-    go->get_transform()->SetParent(parent);
-    auto* tmp = go->AddComponent<TMPro::TextMeshPro*>();
-    if (auto* font = BSML::Helpers::GetMainTextFont()) tmp->set_font(font);
+TMPro::TextMeshProUGUI* MakeText(UnityEngine::Transform* parent) {
+    // BSML sets up the font, its material and the UI shader data the way the game's own menus do.
+    TMPro::TextMeshProUGUI* tmp = BSML::Lite::CreateText(parent, StringW(""), 3.0f);
+    tmp->set_raycastTarget(false);
+    tmp->set_fontStyle(TMPro::FontStyles::Normal);  // BSML defaults to italic
     tmp->set_alignment(TMPro::TextAlignmentOptions::Center);
     tmp->set_enableWordWrapping(true);
     tmp->set_enableAutoSizing(true);
     tmp->set_overflowMode(TMPro::TextOverflowModes::Overflow);
-    tmp->set_fontStyle(TMPro::FontStyles::Bold);
-    tmp->set_text(StringW(""));
     return tmp;
 }
 
 void Layout() {
     if (!Alive(root)) return;
-    float size = std::clamp(Settings::FontSize(), 0.5f, 8.0f);
+    float size = std::clamp(Settings::FontSize(), 0.5f, 8.0f) * 10.0f;  // font size in canvas units
     root->get_transform()->set_position({0.0f, Settings::Height(), Settings::Distance()});
 
-    auto place = [&](TMPro::TextMeshPro* t, float y, float maxSize, float z) {
+    auto place = [&](TMPro::TextMeshProUGUI* t, float y, float maxSize) {
         if (!Alive(t)) return;
         t->set_fontSizeMax(maxSize);
         t->set_fontSizeMin(maxSize * 0.45f);
         t->set_fontSize(maxSize);
-        t->get_rectTransform()->set_sizeDelta({10.0f, maxSize * 0.75f});
-        t->get_transform()->set_localPosition({0.0f, y, z});
+        auto rect = t->get_rectTransform();
+        rect->set_anchorMin({0.5f, 0.5f});
+        rect->set_anchorMax({0.5f, 0.5f});
+        rect->set_pivot({0.5f, 0.5f});
+        rect->set_sizeDelta({kCanvasWidth - 100.0f, maxSize * 1.7f});
+        rect->set_anchoredPosition({0.0f, y});
     };
-    float shadow = size * 0.012f;
-    place(currentText, 0.0f, size, 0.0f);
-    place(currentShadow, -shadow, size, 0.01f);
-    float nextY = -size * 0.34f;
-    place(nextText, nextY, size * 0.62f, 0.0f);
-    place(nextShadow, nextY - shadow, size * 0.62f, 0.01f);
-
-    if (Alive(currentShadow)) currentShadow->set_color({0.0f, 0.0f, 0.0f, 0.0f});
-    if (Alive(nextShadow)) nextShadow->set_color({0.0f, 0.0f, 0.0f, 0.0f});
+    float shadow = std::max(1.0f, size * 0.05f);
+    place(currentText, 0.0f, size);
+    place(currentShadow, -shadow, size);
+    float nextY = -size * 1.35f;
+    place(nextText, nextY, size * 0.62f);
+    place(nextShadow, nextY - shadow, size * 0.62f);
     appliedSettings = Settings::Version();
 }
+
+void SetAlpha(float alpha);
 
 bool EnsureObjects() {
     if (Alive(root) && Alive(currentText) && Alive(nextText)) return true;
     root = nullptr;
-    auto* go = UnityEngine::GameObject::New_ctor("LyricsDisplay");
+    // BSML's canvas has the UI layer and the extra shader channels the game's text shaders need
+    // (a plain canvas makes the text look distorted).
+    auto* go = BSML::Lite::CreateCanvas();
+    go->set_name(StringW("LyricsDisplay"));
     root = go;
+    auto* canvas = go->GetComponent<UnityEngine::Canvas*>();
+    if (canvas) canvas->set_renderMode(UnityEngine::RenderMode::WorldSpace);
+    auto* rect = go->GetComponent<UnityEngine::RectTransform*>();
+    if (rect) {
+        rect->set_sizeDelta({kCanvasWidth, 300.0f});
+        rect->set_localScale({kCanvasScale, kCanvasScale, kCanvasScale});
+    }
     auto* t = go->get_transform().ptr();
-    currentShadow = MakeText(t, "CurrentShadow");
-    currentText = MakeText(t, "Current");
-    nextShadow = MakeText(t, "NextShadow");
-    nextText = MakeText(t, "Next");
+    currentShadow = MakeText(t);
+    currentText = MakeText(t);
+    nextShadow = MakeText(t);
+    nextText = MakeText(t);
     lastIndex = -2;
     Layout();
+    SetAlpha(0.0f);
+    Logger.info("Lyrics: display created (canvas={}, text={})", rect != nullptr, currentText != nullptr);
     return Alive(root) && Alive(currentText) && Alive(nextText);
 }
 
 void SetAlpha(float alpha) {
-    auto apply = [&](TMPro::TextMeshPro* t, UnityEngine::Color c) {
+    auto apply = [&](TMPro::TextMeshProUGUI* t, UnityEngine::Color c) {
         if (Alive(t)) t->set_color(c);
     };
     apply(currentText, {1.0f, 1.0f, 1.0f, alpha});
@@ -114,7 +137,7 @@ void SetAlpha(float alpha) {
 }
 
 void SetTexts(std::string const& current, std::string const& next) {
-    auto set = [](TMPro::TextMeshPro* t, std::string const& s) {
+    auto set = [](TMPro::TextMeshProUGUI* t, std::string const& s) {
         if (Alive(t)) t->set_text(StringW(s));
     };
     set(currentText, current);
@@ -138,6 +161,7 @@ void Destroy() {
     root = nullptr;
     currentText = currentShadow = nextText = nextShadow = nullptr;
     checkedFor = nullptr;
+    loggedFor = nullptr;
     checkedLyrics = nullptr;
     shown = false;
     lastIndex = -2;
@@ -159,8 +183,8 @@ void Tick(GlobalNamespace::AudioTimeSyncController* atsc) {
     auto audio = atsc->_audioSource;
     bool audioAlive = Alive(audio.ptr());
 
-    // Sécurité : on n'affiche les paroles que si la piste audio correspond au
-    // morceau sélectionné (évite les paroles d'un autre morceau, tutoriel, etc.).
+    // Safety: only show lyrics if the audio track matches the
+    // selected song (avoids lyrics from another song, tutorial, etc.).
     if (checkedFor != atsc || checkedLyrics != lyrics.get()) {
         checkedFor = atsc;
         checkedLyrics = lyrics.get();
@@ -168,18 +192,28 @@ void Tick(GlobalNamespace::AudioTimeSyncController* atsc) {
         double expected = controller->Level().durationSec;
         if (audioAlive && expected > 0.0) {
             auto clip = audio->get_clip();
-            if (Alive(clip.ptr())) durationOk = std::fabs(static_cast<double>(clip->get_length()) - expected) < 2.0;
+            if (Alive(clip.ptr())) {
+                double actual = static_cast<double>(clip->get_length());
+                // Custom levels sometimes report a slightly wrong duration: stay tolerant.
+                durationOk = std::fabs(actual - expected) < 10.0;
+                Logger.info("Lyrics: audio length {:.1f} s, selected song {:.1f} s -> {}", actual, expected,
+                            durationOk ? "match" : "MISMATCH, lyrics hidden");
+            }
         }
-        Logger.info("Paroles : piste {} le morceau sélectionné", durationOk ? "correspond à" : "ne correspond pas à");
     }
     if (!durationOk) {
         Hide();
         return;
     }
 
-    // Position dans la piste audio d'origine : c'est la même référence que les
-    // horodatages des paroles, quel que soit le décalage de la carte.
-    double time = audioAlive ? static_cast<double>(audio->get_time()) : static_cast<double>(atsc->get_songTime());
+    // The game's own song time: it is what the notes are timed against, so it already follows
+    // the audio the player actually hears (pause, speed, latency compensation).
+    double time = static_cast<double>(atsc->get_songTime());
+    if (loggedFor != atsc && time > 4.0) {
+        loggedFor = atsc;
+        Logger.info("Lyrics timing: songTime {:.3f} s, audioSource.time {:.3f} s, audioLatency {:.3f} s", time,
+                    audioAlive ? static_cast<double>(audio->get_time()) : -1.0, static_cast<double>(atsc->_audioLatency));
+    }
     if (time >= static_cast<double>(atsc->get_songEndTime())) {
         Hide();
         return;
@@ -192,10 +226,11 @@ void Tick(GlobalNamespace::AudioTimeSyncController* atsc) {
     if (!shown) {
         root->SetActive(true);
         shown = true;
+        Logger.info("Lyrics: display active ({} lines)", lyrics->lines.size());
     }
     if (appliedSettings != Settings::Version()) {
         Layout();
-        lastIndex = -2;  // force le rafraîchissement du texte
+        lastIndex = -2;  // force the text to refresh
     }
 
     if (index != lastIndex) {
@@ -204,7 +239,7 @@ void Tick(GlobalNamespace::AudioTimeSyncController* atsc) {
         std::string current, next;
         if (index >= 0) {
             current = lyrics->lines[static_cast<size_t>(index)].text;
-            // Prochaine ligne non vide
+            // Next non-empty line
             for (size_t i = static_cast<size_t>(index) + 1; i < lyrics->lines.size(); ++i)
                 if (!lyrics->lines[i].text.empty()) {
                     next = lyrics->lines[i].text;

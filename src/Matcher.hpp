@@ -1,12 +1,12 @@
 #pragma once
-// Normalisation des titres et classement des résultats de recherche.
-// Aucune dépendance au jeu : testé sur PC (voir tests/).
+// Title normalization and ranking of search results.
+// No dependency on the game: tested on PC (see tests/).
 #include <string>
 #include <vector>
 
 namespace Lyrics {
 
-// Informations du morceau sélectionné dans Beat Saber.
+// Information about the song selected in Beat Saber.
 struct LevelMeta {
     std::string levelId;
     std::string title;
@@ -16,41 +16,42 @@ struct LevelMeta {
     bool Valid() const { return !levelId.empty() && !title.empty(); }
 };
 
-// Une entrée de la base SimpMusic. Les paroles ne sont gardées qu'en mémoire
-// vive pendant que le morceau est sélectionné : rien n'est écrit sur le disque.
+// An entry from the SimpMusic database. Lyrics are only kept in memory
+// while the song is selected: nothing is written to disk.
 struct Candidate {
     std::string id;
     std::string videoId;
     std::string title;
     std::string artist;
     std::string album;
-    int durationSec = 0;  // 0 = inconnue
+    std::string source;  // "LRCLIB" or "SimpMusic"
+    int durationSec = 0;  // 0 = unknown
     int votes = 0;
     bool hasSynced = false;
     bool hasPlain = false;
-    std::string synced;  // LRC, en mémoire uniquement
-    double score = 0.0;  // rempli par RankCandidates
+    std::string synced;  // LRC, in memory only
+    double score = 0.0;  // filled in by RankCandidates
 };
 
-// Minuscule, sans accents latins, sans ponctuation, sans (...)/[...] ni "feat. ...".
+// Lowercase, no Latin accents, no punctuation, no (...)/[...] and no "feat. ...".
 std::string NormalizeTitle(std::string const& s);
 
-// Similarité de Dice sur les mots, 0..1.
+// Dice similarity on words, 0..1.
 double TokenDice(std::string const& a, std::string const& b);
 
 double ScoreCandidate(LevelMeta const& level, Candidate const& candidate);
 
-// Calcule le score de chaque entrée, retire les doublons (même id) et trie
-// du meilleur au moins bon (les entrées synchronisées d'abord à score égal).
+// Scores every entry, removes duplicates (same id) and sorts
+// from best to worst (synced entries first on equal score).
 void RankCandidates(LevelMeta const& level, std::vector<Candidate>& candidates);
 
-// Index de l'entrée à choisir automatiquement, -1 si aucune n'est assez sûre.
+// Index of the entry to pick automatically, -1 if none is confident enough.
 int PickAutomatic(std::vector<Candidate> const& ranked);
 
-// Requêtes de recherche à essayer, de la plus précise à la plus large.
+// Search queries to try, from the most precise to the broadest.
 std::vector<std::string> BuildQueries(LevelMeta const& level);
 
-// Écart de durée en secondes (paroles - morceau), ou un grand nombre si inconnu.
+// Duration difference in seconds (lyrics - song), or a huge number if unknown.
 double DurationDelta(LevelMeta const& level, Candidate const& candidate);
 
 }  // namespace Lyrics

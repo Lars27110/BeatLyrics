@@ -13,9 +13,9 @@
 namespace Lyrics::Http {
 namespace {
 
-// Android n'a pas de fichier de certificats racine classique : il stocke un
-// certificat par fichier dans un dossier. On les lit une fois, on les assemble
-// en un seul bloc PEM et on le donne à libcurl (CURLOPT_CAINFO_BLOB).
+// Android has no classic root certificate file: it stores one
+// certificate per file in a folder. We read them once, join them into
+// a single PEM block and give it to libcurl (CURLOPT_CAINFO_BLOB).
 std::string const& CaBundle() {
     static std::string pem = [] {
         std::string result;
@@ -42,7 +42,7 @@ std::string const& CaBundle() {
 size_t WriteBody(void* contents, size_t size, size_t nmemb, void* userdata) {
     auto* out = static_cast<std::string*>(userdata);
     size_t length = size * nmemb;
-    // Garde-fou : une réponse de paroles ne dépasse jamais quelques centaines de Ko.
+    // Safety net: a lyrics response never exceeds a few hundred KB.
     if (out->size() + length > 8u * 1024u * 1024u) return 0;
     try {
         out->append(static_cast<char*>(contents), length);
@@ -58,7 +58,7 @@ void Init() {
     static std::once_flag once;
     std::call_once(once, [] {
         curl_global_init(CURL_GLOBAL_DEFAULT);
-        if (CaBundle().empty()) Logger.warn("Aucun magasin de certificats Android trouvé : HTTPS risque d'échouer");
+        if (CaBundle().empty()) Logger.warn("No Android certificate store found: HTTPS may fail");
     });
 }
 
@@ -75,7 +75,7 @@ long Get(std::string const& url, std::string& body, long timeoutSeconds) {
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteBody);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "BeatSaberLyricsQuest/1.0 (BeatSaber/1.40.8)");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "BeatLyricsQuest/1.0 (Beat Saber 1.40.8 mod)");
     auto const& pem = CaBundle();
     if (!pem.empty()) {
         curl_blob blob{const_cast<char*>(pem.data()), pem.size(), CURL_BLOB_NOCOPY};
@@ -87,7 +87,7 @@ long Get(std::string const& url, std::string& body, long timeoutSeconds) {
     CURLcode code = curl_easy_perform(curl);
     long status = 0;
     if (code == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
-    else Logger.warn("GET échoué : {} ({})", static_cast<int>(code), curl_easy_strerror(code));
+    else Logger.warn("GET failed: {} ({})", static_cast<int>(code), curl_easy_strerror(code));
 
     curl_slist_free_all(headers);
     curl_easy_cleanup(curl);

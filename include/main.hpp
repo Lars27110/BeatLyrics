@@ -11,7 +11,7 @@
 
 #include "_config.hpp"
 
-// Configuration du mod (réglages + choix de paroles par morceau).
+// Mod configuration (settings + lyrics choice per song).
 Configuration& getConfig();
 
 namespace Lyrics {

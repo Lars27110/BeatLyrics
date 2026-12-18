@@ -1,5 +1,6 @@
 #include "Controller.hpp"
 
+#include "LrcLib.hpp"
 #include "SimpApi.hpp"
 
 #include <algorithm>
@@ -15,29 +16,33 @@ SelectionStore Controller::LoadStore() const {
     return SelectionStore(_services.loadSelections ? _services.loadSelections() : std::string("{}"));
 }
 
+void Controller::Log(std::string const& message) const {
+    if (_services.log) _services.log(message);
+}
+
 void Controller::Notify() {
     if (_services.onChanged) _services.onChanged();
 }
 
 std::string Controller::StatusText() const {
     switch (_status) {
-        case Status::Idle: return "Paroles";
-        case Status::Searching: return "Paroles : recherche...";
-        case Status::Ready: return _automatic ? "Paroles : auto" : "Paroles : choisies";
-        case Status::NeedsChoice: return "Paroles : a choisir";
-        case Status::NoResult: return "Paroles : introuvables";
-        case Status::NoSync: return "Paroles : non synchro";
-        case Status::Error: return "Paroles : erreur reseau";
-        case Status::Disabled: return "Paroles : desactivees";
+        case Status::Idle: return "Lyrics";
+        case Status::Searching: return "Lyrics: searching...";
+        case Status::Ready: return _automatic ? "Lyrics: auto" : "Lyrics: chosen";
+        case Status::NeedsChoice: return "Lyrics: pick one";
+        case Status::NoResult: return "Lyrics: not found";
+        case Status::NoSync: return "Lyrics: not synced";
+        case Status::Error: return "Lyrics: network error";
+        case Status::Disabled: return "Lyrics: off";
     }
-    return "Paroles";
+    return "Lyrics";
 }
 
 void Controller::SetLevel(LevelMeta meta) {
     if (!meta.Valid()) return;
     bool same = meta.levelId == _level.levelId;
     _level = std::move(meta);
-    // Même morceau (changement de difficulté) : on garde le résultat s'il est valable.
+    // Same song (difficulty change): keep the previous result if it is still valid.
     if (same && _status != Status::Idle && _status != Status::Error && _status != Status::Searching) return;
     if (same && _status == Status::Searching) return;
     StartSearch();
@@ -49,6 +54,7 @@ void Controller::Refresh() {
 
 void Controller::StartSearch() {
     ++_generation;
+    Log("search: '" + _level.title + "' by '" + _level.artist + "' (" + std::to_string(static_cast<int>(_level.durationSec)) + " s)");
     _status = Status::Searching;
     _error.clear();
     _candidates.clear();
@@ -61,10 +67,10 @@ void Controller::StartSearch() {
     Notify();
 
     if (_disabled) {
-        // Pas de réseau inutile : l'utilisateur ne veut pas de paroles ici.
+        // No pointless network call: the user does not want lyrics for this song.
         _status = Status::Disabled;
         Notify();
-        // On garde quand même la possibilité de les réactiver (SelectAutomatic relance la recherche).
+        // Lyrics can still be turned back on (SelectAutomatic restarts the search).
         return;
     }
 
@@ -77,41 +83,67 @@ void Controller::StartSearch() {
 
     std::thread([services, weak, generation, level, wantedVideoId, wantedId]() {
         SearchResult result;
-        auto fetch = [&](std::string const& url) {
+        using Parser = bool (*)(std::string const&, std::vector<Candidate>&, std::string&);
+        auto fetch = [&](std::string const& url, Parser parse) {
             std::string body;
             long status = services.httpGet(url, body);
+            if (services.log)
+                services.log("GET " + url + " -> HTTP " + std::to_string(status) + ", " + std::to_string(body.size()) + " bytes");
             if (status == 200) {
                 std::string err;
-                if (Simp::ParseLyricsList(body, result.candidates, err)) result.anyOk = true;
+                if (parse(body, result.candidates, err)) result.anyOk = true;
                 else result.error = err;
             } else if (status == 429) {
                 result.rateLimited = true;
-                result.error = "trop de requetes, reessaie dans un instant";
+                result.error = "too many requests, try again in a moment";
             } else if (status == 0) {
                 result.networkFailed = true;
-                result.error = "connexion impossible";
+                result.error = "cannot connect";
             } else if (status != 404) {
-                result.error = "serveur HTTP " + std::to_string(status);
+                result.error = "server HTTP " + std::to_string(status);
             } else {
-                result.anyOk = true;  // 404 = simplement aucun résultat
+                result.anyOk = true;  // 404 = simply no result
             }
             return status;
         };
-
-        for (auto const& q : BuildQueries(level)) {
-            long status = fetch(Simp::BuildSearchUrl(q, 15));
-            if (status == 429 || status == 0) break;
-            // Assez de bons résultats après la première requête : inutile d'insister.
+        auto confident = [&]() {
             std::vector<Candidate> probe = result.candidates;
             RankCandidates(level, probe);
-            if (!probe.empty() && probe.front().hasSynced && probe.front().score >= 0.85) break;
+            return !probe.empty() && probe.front().hasSynced && probe.front().score >= 0.85;
+        };
+
+        auto queries = BuildQueries(level);
+
+        // 1) LRCLIB first: the biggest synced-lyrics database.
+        {
+            std::string title = NormalizeTitle(level.title);
+            std::string artist = NormalizeTitle(level.artist);
+            long status = fetch(LrcLib::BuildFieldSearchUrl(title, artist), LrcLib::ParseSearch);
+            if (status != 429 && status != 0 && !confident()) {
+                for (auto const& q : queries) {
+                    status = fetch(LrcLib::BuildSearchUrl(q), LrcLib::ParseSearch);
+                    if (status == 429 || status == 0 || confident()) break;
+                }
+            }
         }
 
-        // Le choix mémorisé n'apparaît pas dans la recherche : on le demande directement.
-        if (!wantedId.empty() && !wantedVideoId.empty() && !result.rateLimited && !result.networkFailed) {
+        // 2) SimpMusic as a fallback when LRCLIB did not give a confident match.
+        if (!confident()) {
+            for (auto const& q : queries) {
+                long status = fetch(Simp::BuildSearchUrl(q, 15), Simp::ParseLyricsList);
+                if (status == 429 || status == 0 || confident()) break;
+            }
+        }
+
+        // 3) The saved choice is not in the results: request it directly.
+        if (!wantedId.empty()) {
             bool found = std::any_of(result.candidates.begin(), result.candidates.end(),
                                      [&](Candidate const& c) { return c.id == wantedId; });
-            if (!found) fetch(Simp::BuildVideoUrl(wantedVideoId));
+            if (!found) {
+                std::string prefix = LrcLib::kIdPrefix;
+                if (wantedId.rfind(prefix, 0) == 0) fetch(LrcLib::BuildGetByIdUrl(wantedId.substr(prefix.size())), LrcLib::ParseSingle);
+                else if (!wantedVideoId.empty()) fetch(Simp::BuildVideoUrl(wantedVideoId), Simp::ParseLyricsList);
+            }
         }
 
         if (!services.postToMain) return;
@@ -122,9 +154,10 @@ void Controller::StartSearch() {
 }
 
 void Controller::ApplyResults(unsigned generation, SearchResult result) {
-    if (generation != _generation) return;  // le joueur est passé à un autre morceau
+    if (generation != _generation) return;  // the player moved on to another song
     _candidates = std::move(result.candidates);
     RankCandidates(_level, _candidates);
+    Log("results: " + std::to_string(_candidates.size()) + " candidate(s)" + (result.error.empty() ? "" : ", error: " + result.error));
 
     if (_candidates.empty()) {
         _status = result.anyOk ? Status::NoResult : Status::Error;
@@ -136,7 +169,7 @@ void Controller::ApplyResults(unsigned generation, SearchResult result) {
     ApplySelection();
 }
 
-// Détermine le choix (mémorisé ou automatique), met à jour l'état et notifie.
+// Works out the choice (saved or automatic), updates the state and notifies.
 void Controller::ApplySelection() {
     auto saved = LoadStore().Get(_level.levelId);
     _selected = -1;
@@ -154,6 +187,10 @@ void Controller::ApplySelection() {
         _selected = PickAutomatic(_candidates);
     }
     SetCurrentFromSelection();
+    if (_selected >= 0)
+        Log("selected: '" + _candidates[static_cast<size_t>(_selected)].title + "' by '" + _candidates[static_cast<size_t>(_selected)].artist + "' score " + std::to_string(_candidates[static_cast<size_t>(_selected)].score) + (_automatic ? " (auto)" : " (saved choice)") + ", status " + std::to_string(static_cast<int>(_status)));
+    else
+        Log("no confident match, status " + std::to_string(static_cast<int>(_status)));
     Notify();
 }
 
@@ -195,7 +232,7 @@ void Controller::PersistSelection() {
         s.id.clear();
         s.videoId.clear();
     }
-    // Rien de particulier à retenir : on ne garde pas d'entrée.
+    // Nothing worth remembering: do not keep an entry.
     if (s.id.empty() && !s.none && s.offsetMs == 0) store.Erase(_level.levelId);
     else store.Set(_level.levelId, s);
     _services.saveSelections(store.ToJson());
@@ -217,7 +254,7 @@ void Controller::SelectAutomatic() {
     _automatic = true;
     PersistSelection();
     if (wasDisabled && _candidates.empty()) {
-        StartSearch();  // on n'avait rien cherché : on cherche maintenant
+        StartSearch();  // nothing had been searched yet: search now
         return;
     }
     _selected = PickAutomatic(_candidates);

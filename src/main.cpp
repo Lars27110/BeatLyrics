@@ -34,14 +34,15 @@ void OnLevelSelected(SongCore::API::LevelSelect::LevelWasSelectedEventArgs const
     meta.subTitle = static_cast<std::string>(level->songSubName);
     meta.artist = static_cast<std::string>(level->songAuthorName);
     meta.durationSec = static_cast<double>(level->songDuration);
+    Lyrics::Logger.info("level selected: '{}' by '{}', {} s", meta.title, meta.artist, meta.durationSec);
     if (auto const& controller = Lyrics::App::GetController()) controller->SetLevel(std::move(meta));
-    // Le jeu remet en page le panneau après la sélection : on replace le bouton ensuite.
+    // The game re-lays out the panel after a selection: reposition the button afterwards.
     BSML::MainThreadScheduler::ScheduleNextFrame([]() { Lyrics::UI::RepositionButton(); });
 }
 
 }  // namespace
 
-// Le bouton "Paroles" apparaît avec le panneau de détails du morceau.
+// The "Lyrics" button appears together with the song details panel.
 MAKE_HOOK_MATCH(StandardLevelDetailView_OnEnable, &GlobalNamespace::StandardLevelDetailView::OnEnable, void,
                 GlobalNamespace::StandardLevelDetailView* self) {
     StandardLevelDetailView_OnEnable(self);
@@ -54,7 +55,7 @@ MAKE_HOOK_MATCH(StandardLevelDetailView_OnDisable, &GlobalNamespace::StandardLev
     StandardLevelDetailView_OnDisable(self);
 }
 
-// Pendant la partie : lit la position dans la piste audio et affiche la bonne ligne.
+// During a song: reads the audio track position and shows the right line.
 MAKE_HOOK_MATCH(AudioTimeSyncController_Update, &GlobalNamespace::AudioTimeSyncController::Update, void,
                 GlobalNamespace::AudioTimeSyncController* self) {
     AudioTimeSyncController_Update(self);
@@ -70,7 +71,7 @@ MAKE_HOOK_MATCH(AudioTimeSyncController_OnDestroy, &GlobalNamespace::AudioTimeSy
 MOD_EXTERN_FUNC void setup(CModInfo* info) noexcept {
     *info = modInfo.to_c();
     Paper::Logger::RegisterFileContextId(Lyrics::Logger.tag);
-    Lyrics::Logger.info("BeatLyrics setup terminé (v{})", VERSION);
+    Lyrics::Logger.info("BeatLyrics setup done (v{})", VERSION);
 }
 
 MOD_EXTERN_FUNC void late_load() noexcept {
@@ -85,15 +86,16 @@ MOD_EXTERN_FUNC void late_load() noexcept {
     services.loadSelections = []() { return Lyrics::Settings::Selections(); };
     services.saveSelections = [](std::string const& json) { Lyrics::Settings::SetSelections(json); };
     services.onChanged = []() { Lyrics::UI::Refresh(); };
+    services.log = [](std::string const& m) { Lyrics::Logger.info("{}", m); };
     Lyrics::App::SetController(Lyrics::Controller::Create(std::move(services)));
 
     SongCore::API::LevelSelect::GetLevelWasSelectedEvent() += OnLevelSelected;
-    BSML::Register::RegisterSettingsMenu("Paroles", &Lyrics::UI::SettingsActivated, false);
+    BSML::Register::RegisterSettingsMenu("Lyrics", &Lyrics::UI::SettingsActivated, false);
 
     INSTALL_HOOK(Lyrics::Logger, StandardLevelDetailView_OnEnable);
     INSTALL_HOOK(Lyrics::Logger, StandardLevelDetailView_OnDisable);
     INSTALL_HOOK(Lyrics::Logger, AudioTimeSyncController_Update);
     INSTALL_HOOK(Lyrics::Logger, AudioTimeSyncController_OnDestroy);
 
-    Lyrics::Logger.info("BeatLyrics chargé");
+    Lyrics::Logger.info("BeatLyrics loaded");
 }

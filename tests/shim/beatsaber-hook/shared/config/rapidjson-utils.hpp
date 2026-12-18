@@ -1,4 +1,4 @@
-// Remplace beatsaber-hook pour les tests sur PC : même macro, rapidjson système.
+// Stand-in for beatsaber-hook in PC tests: same macro, system rapidjson.
 #pragma once
 #define RAPIDJSON_HAS_STDSTRING 1
 #include <rapidjson/document.h>

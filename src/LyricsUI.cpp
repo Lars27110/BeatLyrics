@@ -52,7 +52,7 @@ int page = 0;
 
 bool Alive(UnityEngine::Object* o) { return o != nullptr && UnityEngine::Object::IsNativeObjectAlive(o); }
 
-// Place un élément au centre du parent : (x, y) depuis le centre, y vers le haut.
+// Places an element relative to the parent's center: (x, y) from the center, y pointing up.
 void Place(UnityEngine::Component* c, float x, float y, float w, float h) {
     auto* rt = c->GetComponent<UnityEngine::RectTransform*>();
     if (!rt) return;
@@ -79,7 +79,7 @@ UnityEngine::UI::Button* MakeButton(UnityEngine::Transform* parent, std::string 
                                     float h, float fontSize, std::function<void()> onClick) {
     auto* b = BSML::Lite::CreateUIButton(parent, StringW(text), UnityEngine::Vector2(0, 0), UnityEngine::Vector2(w, h),
                                          std::move(onClick));
-    // Dans une fenêtre libre (sans groupe de mise en page), la taille vient du RectTransform.
+    // In a free-form window (no layout group), the size comes from the RectTransform.
     if (auto* le = b->GetComponent<UnityEngine::UI::LayoutElement*>()) {
         le->set_preferredWidth(w);
         le->set_preferredHeight(h);
@@ -92,7 +92,7 @@ UnityEngine::UI::Button* MakeButton(UnityEngine::Transform* parent, std::string 
 TMPro::TextMeshProUGUI* MakeLabel(UnityEngine::Transform* parent, std::string const& text, float fontSize, float x, float y,
                                   float w, float h, TMPro::TextAlignmentOptions alignment) {
     auto* label = BSML::Lite::CreateText(parent, StringW(text), fontSize, UnityEngine::Vector2(x, y), UnityEngine::Vector2(w, h));
-    label->set_fontStyle(TMPro::FontStyles::Normal);  // BSML met le texte en italique par défaut
+    label->set_fontStyle(TMPro::FontStyles::Normal);  // BSML makes text italic by default
     label->set_alignment(alignment);
     label->set_enableWordWrapping(false);
     label->set_overflowMode(TMPro::TextOverflowModes::Ellipsis);
@@ -126,7 +126,8 @@ std::string RowText(Candidate const& c, double durationDelta, bool selected) {
         color = d <= 3.0 ? "#6cff6c" : (d <= 10.0 ? "#ffb84d" : "#ff6b6b");
     }
     out += std::string("<color=") + color + ">" + (c.durationSec > 0 ? FormatTime(c.durationSec) : "?:??") + "</color>";
-    if (!c.hasSynced) out += " <color=#9a9a9a>(sans synchro)</color>";
+    if (!c.source.empty()) out += " <color=#7aa7ff>" + Escape(c.source) + "</color>";
+    if (!c.hasSynced) out += " <color=#9a9a9a>(not synced)</color>";
     if (selected) out += "</b>";
     return out;
 }
@@ -137,19 +138,19 @@ void RefreshModal() {
     if (!controller) return;
 
     auto const& level = controller->Level();
-    titleText->set_text(StringW("Paroles - " + Escape(level.title)));
+    titleText->set_text(StringW("Lyrics - " + Escape(level.title)));
 
     std::string status;
     switch (controller->GetStatus()) {
-        case Status::Searching: status = "Recherche sur SimpMusic..."; break;
+        case Status::Searching: status = "Searching SimpMusic..."; break;
         case Status::Ready:
-            status = controller->IsAutomatic() ? "Choix automatique (meilleure correspondance)" : "Choix manuel";
+            status = controller->IsAutomatic() ? "Automatic pick (best match)" : "Manual pick";
             break;
-        case Status::NeedsChoice: status = "Aucune correspondance sure : choisis la bonne ligne"; break;
-        case Status::NoResult: status = "Aucune parole trouvee pour ce morceau"; break;
-        case Status::NoSync: status = "Cette entree n'a pas de synchronisation"; break;
-        case Status::Error: status = "Erreur : " + Escape(controller->ErrorDetail()); break;
-        case Status::Disabled: status = "Paroles desactivees pour ce morceau"; break;
+        case Status::NeedsChoice: status = "No confident match: pick the right line"; break;
+        case Status::NoResult: status = "No lyrics found for this song"; break;
+        case Status::NoSync: status = "This entry has no timing information"; break;
+        case Status::Error: status = "Error: " + Escape(controller->ErrorDetail()); break;
+        case Status::Disabled: status = "Lyrics turned off for this song"; break;
         default: status = ""; break;
     }
     statusText->set_text(StringW(status));
@@ -172,14 +173,14 @@ void RefreshModal() {
     pageText->set_text(StringW("Page " + std::to_string(page + 1) + "/" + std::to_string(pages)));
     prevButton->set_interactable(page > 0);
     nextButton->set_interactable(page + 1 < pages);
-    offsetText->set_text(StringW("Decalage : " + FormatOffset(controller->OffsetMs())));
+    offsetText->set_text(StringW("Offset: " + FormatOffset(controller->OffsetMs())));
 }
 
 void BuildModal(UnityEngine::Transform* parent) {
     modal = BSML::Lite::CreateModal(parent, UnityEngine::Vector2(kModalW, kModalH), nullptr, true);
     auto* t = modal->get_transform().ptr();
 
-    titleText = MakeLabel(t, "Paroles", 4.2f, 0, 40, 92, 6, TMPro::TextAlignmentOptions::Center);
+    titleText = MakeLabel(t, "Lyrics", 4.2f, 0, 40, 92, 6, TMPro::TextAlignmentOptions::Center);
     titleText->set_fontStyle(TMPro::FontStyles::Bold);
     statusText = MakeLabel(t, "", 3.0f, 0, 34, 92, 5, TMPro::TextAlignmentOptions::Center);
     statusText->set_color({0.7f, 0.7f, 0.75f, 1.0f});
@@ -196,7 +197,7 @@ void BuildModal(UnityEngine::Transform* parent) {
     nextButton = MakeButton(t, ">", 34, -20, 14, 7, 3.4f, []() { ++page; RefreshModal(); });
     pageText = MakeLabel(t, "Page 1/1", 3.2f, 0, -20, 40, 6, TMPro::TextAlignmentOptions::Center);
 
-    offsetText = MakeLabel(t, "Decalage : +0.0 s", 3.0f, -32, -29, 34, 6, TMPro::TextAlignmentOptions::Left);
+    offsetText = MakeLabel(t, "Offset: +0.0 s", 3.0f, -32, -29, 34, 6, TMPro::TextAlignmentOptions::Left);
     auto nudge = [](int ms) {
         return [ms]() {
             if (auto const& c = App::GetController()) c->AdjustOffsetMs(ms);
@@ -213,13 +214,13 @@ void BuildModal(UnityEngine::Transform* parent) {
     MakeButton(t, "Auto", -36, -39, 22, 8, 3.2f, []() {
         if (auto const& c = App::GetController()) c->SelectAutomatic();
     });
-    MakeButton(t, "Aucune", -12, -39, 22, 8, 3.2f, []() {
+    MakeButton(t, "None", -12, -39, 22, 8, 3.2f, []() {
         if (auto const& c = App::GetController()) c->SelectNone();
     });
-    MakeButton(t, "Relancer", 12, -39, 22, 8, 3.2f, []() {
+    MakeButton(t, "Retry", 12, -39, 22, 8, 3.2f, []() {
         if (auto const& c = App::GetController()) c->Refresh();
     });
-    MakeButton(t, "Fermer", 36, -39, 22, 8, 3.2f, []() {
+    MakeButton(t, "Close", 36, -39, 22, 8, 3.2f, []() {
         if (Alive(modal)) modal->Hide();
     });
     modalBuilt = true;
@@ -231,7 +232,7 @@ void OpenModal(UnityEngine::Transform* parent) {
         BuildModal(parent);
     }
     page = 0;
-    // Aller directement à la page du choix actuel
+    // Jump straight to the page of the current choice
     if (auto const& c = App::GetController(); c && c->SelectedIndex() >= 0) page = c->SelectedIndex() / kRows;
     RefreshModal();
     modal->Show();
@@ -253,7 +254,7 @@ void RepositionButton() {
     myRect->set_pivot({0.5f, 0.5f});
     myRect->set_sizeDelta({width, height});
 
-    // Juste sous le bouton Jouer, centré sur lui (indépendant du pivot du bouton Jouer).
+    // Just below the Play button, centered on it (independent of the Play button's pivot).
     auto center = rect.get_center();
     float y = rect.get_yMin() - 1.5f - height / 2.0f;
     myRect->set_position(playRect->TransformPoint(UnityEngine::Vector3(center.x, y, 0.0f)));
@@ -269,7 +270,7 @@ void OnDetailViewEnabled(GlobalNamespace::StandardLevelDetailView* view) {
         modal = nullptr;
         modalBuilt = false;
         auto parent = playButton->get_transform()->get_parent();
-        openButton = BSML::Lite::CreateUIButton(parent, StringW("Paroles"), []() {
+        openButton = BSML::Lite::CreateUIButton(parent, StringW("Lyrics"), []() {
             if (Alive(playButton)) OpenModal(playButton->get_transform()->get_parent()->get_parent());
         });
         if (auto* le = openButton->get_gameObject()->GetComponent<UnityEngine::UI::LayoutElement*>())
@@ -277,10 +278,11 @@ void OnDetailViewEnabled(GlobalNamespace::StandardLevelDetailView* view) {
         else
             openButton->get_gameObject()->AddComponent<UnityEngine::UI::LayoutElement*>()->set_ignoreLayout(true);
         StyleButton(openButton, 3.2f);
+        Logger.info("Lyrics: button created under the Play button");
     }
     Refresh();
     RepositionButton();
-    // La mise en page du jeu finit après l'activation : on replace une fois qu'elle est stable.
+    // The game finishes its layout after activation: reposition once it is stable.
     BSML::MainThreadScheduler::ScheduleAfterTime(0.15f, []() { RepositionButton(); });
 }
 
@@ -291,7 +293,7 @@ void OnDetailViewDisabled() {
 void Refresh() {
     if (Alive(openButton)) {
         if (auto const& controller = App::GetController()) BSML::Lite::SetButtonText(openButton, StringW(controller->StatusText()));
-        else BSML::Lite::SetButtonText(openButton, StringW("Paroles"));
+        else BSML::Lite::SetButtonText(openButton, StringW("Lyrics"));
     }
     RefreshModal();
 }
@@ -301,20 +303,20 @@ void SettingsActivated(HMUI::ViewController* self, bool firstActivation, bool, b
     auto* container = BSML::Lite::CreateScrollableSettingsContainer(self->get_transform());
     auto t = container->get_transform();
 
-    BSML::Lite::CreateToggle(t, StringW("Afficher les paroles"), Settings::Enabled(),
+    BSML::Lite::CreateToggle(t, StringW("Show lyrics"), Settings::Enabled(),
                              [](bool v) { Settings::SetEnabled(v); });
-    BSML::Lite::CreateToggle(t, StringW("Afficher la ligne suivante"), Settings::ShowNextLine(),
+    BSML::Lite::CreateToggle(t, StringW("Show next line"), Settings::ShowNextLine(),
                              [](bool v) { Settings::SetShowNextLine(v); });
-    BSML::Lite::CreateIncrementSetting(t, StringW("Hauteur (m)"), 1, 0.1f, Settings::Height(), 0.5f, 5.0f,
+    BSML::Lite::CreateIncrementSetting(t, StringW("Height (m)"), 1, 0.1f, Settings::Height(), 0.5f, 5.0f,
                                        [](float v) { Settings::SetHeight(v); });
     BSML::Lite::CreateIncrementSetting(t, StringW("Distance (m)"), 1, 0.5f, Settings::Distance(), 2.0f, 20.0f,
                                        [](float v) { Settings::SetDistance(v); });
-    BSML::Lite::CreateIncrementSetting(t, StringW("Taille du texte"), 1, 0.25f, Settings::FontSize(), 1.0f, 8.0f,
+    BSML::Lite::CreateIncrementSetting(t, StringW("Text size"), 1, 0.25f, Settings::FontSize(), 1.0f, 8.0f,
                                        [](float v) { Settings::SetFontSize(v); });
-    BSML::Lite::CreateIncrementSetting(t, StringW("Decalage global (ms)"), 0, 50.0f,
+    BSML::Lite::CreateIncrementSetting(t, StringW("Global offset (ms)"), 0, 50.0f,
                                        static_cast<float>(Settings::GlobalOffsetMs()), -3000.0f, 3000.0f,
                                        [](float v) { Settings::SetGlobalOffsetMs(static_cast<int>(std::lround(v))); });
-    auto* note = BSML::Lite::CreateText(t, StringW("Paroles fournies en direct par lyrics.simpmusic.org (rien n'est telecharge sur le casque)."), 2.8f);
+    auto* note = BSML::Lite::CreateText(t, StringW("Lyrics are fetched live from lrclib.net and lyrics.simpmusic.org. Nothing is downloaded or saved on the headset."), 2.8f);
     note->set_fontStyle(TMPro::FontStyles::Normal);
 }
 

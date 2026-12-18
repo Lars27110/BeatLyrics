@@ -6,10 +6,10 @@ class AudioTimeSyncController;
 
 namespace Lyrics::Display {
 
-// Appelé à chaque image pendant une partie (après AudioTimeSyncController.Update).
+// Called every frame during a song (after AudioTimeSyncController.Update).
 void Tick(GlobalNamespace::AudioTimeSyncController* audioTimeSync);
 
-// Libère l'affichage (fin de partie / changement de scène).
+// Releases the display (end of song / scene change).
 void Destroy();
 
 }  // namespace Lyrics::Display

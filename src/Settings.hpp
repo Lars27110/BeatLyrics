@@ -1,5 +1,5 @@
 #pragma once
-// Réglages du mod, enregistrés dans le fichier de configuration du mod.
+// Mod settings, saved in the mod's configuration file.
 #include <string>
 
 namespace Lyrics::Settings {
@@ -12,7 +12,7 @@ void SetEnabled(bool value);
 bool ShowNextLine();
 void SetShowNextLine(bool value);
 
-// Hauteur (m) et distance (m) du texte devant le joueur, taille relative.
+// Height (m) and distance (m) of the text in front of the player, relative size.
 float Height();
 void SetHeight(float value);
 float Distance();
@@ -20,15 +20,15 @@ void SetDistance(float value);
 float FontSize();
 void SetFontSize(float value);
 
-// Décalage global (ms) appliqué à tous les morceaux : + = paroles plus tard.
+// Global offset (ms) applied to every song: + = lyrics later.
 int GlobalOffsetMs();
 void SetGlobalOffsetMs(int value);
 
-// Choix de paroles par morceau (JSON : identifiants uniquement, jamais de texte).
+// Lyrics choice per song (JSON: ids only, never any text).
 std::string Selections();
 void SetSelections(std::string const& json);
 
-// Incrémenté à chaque changement, pour que l'affichage se remette à jour.
+// Incremented on every change so the display refreshes.
 unsigned Version();
 
 }  // namespace Lyrics::Settings

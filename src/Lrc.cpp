@@ -14,7 +14,7 @@ std::string Trim(std::string const& s) {
     return s.substr(a, b - a);
 }
 
-// "mm:ss", "mm:ss.xx" ou "mm:ss.xxx" -> secondes. false si ce n'est pas un horodatage.
+// "mm:ss", "mm:ss.xx" or "mm:ss.xxx" -> seconds. false if it is not a timestamp.
 bool ParseStamp(std::string const& s, double& out) {
     size_t colon = s.find(':');
     if (colon == std::string::npos || colon == 0) return false;
@@ -44,7 +44,7 @@ bool ParseStamp(std::string const& s, double& out) {
     return true;
 }
 
-// Retire les balises <mm:ss.xx> (LRC étendu) du texte.
+// Removes <mm:ss.xx> tags (enhanced LRC) from the text.
 std::string StripWordTags(std::string const& text) {
     std::string out;
     out.reserve(text.size());
@@ -67,10 +67,10 @@ std::string StripWordTags(std::string const& text) {
 
 SyncedLyrics ParseLrc(std::string const& lrc) {
     SyncedLyrics result;
-    double globalOffset = 0.0;  // secondes, ajouté à chaque horodatage
+    double globalOffset = 0.0;  // seconds, added to every timestamp
 
     size_t pos = 0;
-    // BOM UTF-8
+    // UTF-8 BOM
     if (lrc.size() >= 3 && static_cast<unsigned char>(lrc[0]) == 0xEF && static_cast<unsigned char>(lrc[1]) == 0xBB &&
         static_cast<unsigned char>(lrc[2]) == 0xBF)
         pos = 3;
@@ -115,7 +115,7 @@ SyncedLyrics ParseLrc(std::string const& lrc) {
     }
 
     if (globalOffset != 0.0)
-        for (auto& l : result.lines) l.time -= globalOffset;  // convention LRC : offset positif = paroles plus tôt
+        for (auto& l : result.lines) l.time -= globalOffset;  // LRC convention: positive offset = lyrics appear earlier
 
     std::stable_sort(result.lines.begin(), result.lines.end(),
                      [](Line const& a, Line const& b) { return a.time < b.time; });
@@ -125,7 +125,7 @@ SyncedLyrics ParseLrc(std::string const& lrc) {
 int FindLineIndex(SyncedLyrics const& lyrics, double t, double maxHoldSeconds) {
     auto const& lines = lyrics.lines;
     if (lines.empty()) return -1;
-    // dernière ligne dont l'horodatage <= t
+    // last line whose timestamp is <= t
     auto it = std::upper_bound(lines.begin(), lines.end(), t, [](double value, Line const& l) { return value < l.time; });
     if (it == lines.begin()) return -1;
     int index = static_cast<int>(it - lines.begin()) - 1;

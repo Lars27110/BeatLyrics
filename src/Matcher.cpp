@@ -10,7 +10,7 @@
 namespace Lyrics {
 namespace {
 
-// Décode un caractère UTF-8 ; renvoie la longueur lue (>= 1).
+// Decodes one UTF-8 character; returns the length read (>= 1).
 size_t DecodeUtf8(std::string const& s, size_t i, uint32_t& cp) {
     unsigned char c = static_cast<unsigned char>(s[i]);
     if (c < 0x80) { cp = c; return 1; }
@@ -49,7 +49,7 @@ void AppendUtf8(std::string& out, uint32_t cp) {
     }
 }
 
-// U+00C0..U+00FF -> lettre ASCII de base ('*' et '/' = symboles, traités comme séparateurs)
+// U+00C0..U+00FF -> base ASCII letter ('*' and '/' = symbols, treated as separators)
 char FoldLatin1(uint32_t cp) {
     static const char table[] = "AAAAAAACEEEEIIIIDNOOOOO*OUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty";
     if (cp < 0xC0 || cp > 0xFF) return 0;
@@ -63,7 +63,7 @@ bool IsUnicodePunct(uint32_t cp) {
            cp == 0xFF0C || cp == 0xFF1A || cp == 0x266A || cp == 0x266B || (cp >= 0x00A1 && cp <= 0x00BF);
 }
 
-// Retire (…) et […] — sauf si cela viderait la chaîne.
+// Removes (...) and [...] - unless that would empty the string.
 std::string StripBrackets(std::string const& s) {
     std::string out;
     int depth = 0;
@@ -97,13 +97,13 @@ std::string Fold(std::string const& s) {
         } else if (IsUnicodePunct(cp)) {
             out.push_back(' ');
         } else {
-            AppendUtf8(out, cp);  // CJK, cyrillique, etc. : conservés tels quels
+            AppendUtf8(out, cp);  // CJK, Cyrillic, etc.: kept as they are
         }
     }
     return out;
 }
 
-// Coupe " feat ..." / " ft ..." / " featuring ..." (après normalisation).
+// Cuts " feat ..." / " ft ..." / " featuring ..." (after normalization).
 std::string CutFeaturing(std::string const& norm) {
     auto tokens = Split(norm);
     std::string out;
@@ -116,7 +116,7 @@ std::string CutFeaturing(std::string const& norm) {
 }
 
 std::string StripEditSuffix(std::string const& original) {
-    // "Titre - Radio Edit" / "Titre - Remix" etc. : on garde le titre avant le tiret
+    // "Title - Radio Edit" / "Title - Remix" etc.: keep the title before the dash
     static const char* suffixes[] = {"radio edit", "remix", "version", "edit", "ost",     "remaster", "remastered",
                                      "mix",        "instrumental", "extended", "original"};
     size_t dash = original.rfind(" - ");
@@ -132,7 +132,7 @@ std::string StripEditSuffix(std::string const& original) {
 std::string NormalizeTitle(std::string const& s) {
     std::string stripped = StripBrackets(StripEditSuffix(s));
     std::string folded = CutFeaturing(Fold(stripped));
-    if (folded.empty()) folded = CutFeaturing(Fold(s));  // tout était entre parenthèses
+    if (folded.empty()) folded = CutFeaturing(Fold(s));  // everything was in brackets
     return folded;
 }
 
@@ -152,7 +152,7 @@ double DurationDelta(LevelMeta const& level, Candidate const& c) {
 }
 
 static double DurationScore(double delta) {
-    if (delta > 1e8) return 0.4;  // inconnue : neutre
+    if (delta > 1e8) return 0.4;  // unknown: neutral
     double d = std::fabs(delta);
     if (d <= 2.0) return 1.0;
     if (d <= 5.0) return 0.8;
@@ -167,17 +167,17 @@ double ScoreCandidate(LevelMeta const& level, Candidate const& c) {
     std::string ct = NormalizeTitle(c.title);
     std::string ca = NormalizeTitle(c.artist);
 
-    // Beaucoup de niveaux perso s'appellent "Artiste - Titre" : on teste aussi cette forme.
+    // Many custom levels are named "Artist - Title": test that form too.
     double titleScore = std::max(TokenDice(lt, ct), TokenDice(lt, ca + " " + ct));
     if (!lt.empty() && !ct.empty() && (lt.find(ct) != std::string::npos || ct.find(lt) != std::string::npos))
         titleScore = std::max(titleScore, 0.85);
 
-    double artistScore = 0.5;  // inconnu : neutre
+    double artistScore = 0.5;  // unknown: neutral
     if (!la.empty() && !ca.empty()) {
         artistScore = TokenDice(la, ca);
         if (artistScore < 0.99 && (la.find(ca) != std::string::npos || ca.find(la) != std::string::npos))
             artistScore = std::max(artistScore, 0.8);
-        // l'artiste est parfois collé dans le titre du niveau
+        // the artist is sometimes part of the level title
         artistScore = std::max(artistScore, TokenDice(lt, ca) * 0.8);
     }
 
@@ -221,7 +221,7 @@ std::vector<std::string> BuildQueries(LevelMeta const& level) {
     std::string artist = NormalizeTitle(level.artist);
     add(artist.empty() ? title : title + " " + artist);
     add(title);
-    size_t dash = level.title.find(" - ");  // "Artiste - Titre"
+    size_t dash = level.title.find(" - ");  // "Artist - Title"
     if (dash != std::string::npos) add(NormalizeTitle(level.title.substr(dash + 3)));
     if (queries.size() > 3) queries.resize(3);
     return queries;

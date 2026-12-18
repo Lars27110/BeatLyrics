@@ -1,21 +1,21 @@
 #pragma once
-// Mémorise UNIQUEMENT le choix de l'utilisateur par morceau (identifiant de
-// l'entrée SimpMusic + décalage), jamais le texte des paroles.
+// Remembers ONLY the user's choice per song (SimpMusic entry id
+// + offset), never the lyrics text.
 #include <optional>
 #include <string>
 
 namespace Lyrics {
 
 struct Selection {
-    std::string id;       // identifiant de l'entrée SimpMusic
-    std::string videoId;  // identifiant vidéo de l'entrée
-    bool none = false;    // l'utilisateur ne veut pas de paroles pour ce morceau
-    int offsetMs = 0;     // décalage manuel (+ = paroles plus tard)
+    std::string id;       // SimpMusic entry id
+    std::string videoId;  // video id of the entry
+    bool none = false;    // the user does not want lyrics for this song
+    int offsetMs = 0;     // manual offset (+ = lyrics later)
 };
 
 class SelectionStore {
 public:
-    // `json` est la valeur brute enregistrée dans la configuration du mod.
+    // `json` is the raw value saved in the mod's configuration.
     explicit SelectionStore(std::string json = "{}");
 
     std::optional<Selection> Get(std::string const& levelId) const;

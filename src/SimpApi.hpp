@@ -1,6 +1,6 @@
 #pragma once
-// Client de l'API publique de SimpMusic Lyrics (https://api-lyrics.simpmusic.org).
-// Les paroles sont demandées en direct ; rien n'est enregistré sur le disque.
+// Client for the public SimpMusic Lyrics API (https://api-lyrics.simpmusic.org).
+// Lyrics are requested live; nothing is written to disk.
 #include "Matcher.hpp"
 
 #include <string>
@@ -14,8 +14,8 @@ std::string UrlEncode(std::string const& s);
 std::string BuildSearchUrl(std::string const& query, int limit);
 std::string BuildVideoUrl(std::string const& videoId);
 
-// Lit {"success":true,"data":[...]}. Renvoie false (et remplit `error`) si la
-// réponse n'est pas exploitable. Les entrées sans aucun texte sont ignorées.
+// Reads {"success":true,"data":[...]}. Returns false (and fills `error`) if the
+// response is unusable. Entries without any text are ignored.
 bool ParseLyricsList(std::string const& body, std::vector<Candidate>& out, std::string& error);
 
 }  // namespace Lyrics::Simp

@@ -1,14 +1,14 @@
 #pragma once
-// Analyse des paroles synchronisées au format LRC. Aucune dépendance au jeu :
-// ce module est testé sur PC (voir tests/).
+// Parser for synced lyrics in LRC format. No dependency on the game:
+// this module is tested on PC (see tests/).
 #include <string>
 #include <vector>
 
 namespace Lyrics {
 
 struct Line {
-    double time = 0.0;  // secondes depuis le début de la piste
-    std::string text;   // vide = pause instrumentale
+    double time = 0.0;  // seconds since the start of the track
+    std::string text;   // empty = instrumental break
 };
 
 struct SyncedLyrics {
@@ -16,13 +16,13 @@ struct SyncedLyrics {
     bool Empty() const { return lines.empty(); }
 };
 
-// Gère [mm:ss.xx], [mm:ss.xxx], [mm:ss], plusieurs horodatages par ligne,
-// [offset:±ms], les balises de métadonnées ([ar:], [ti:]...) et les balises
-// de mots <mm:ss.xx> (LRC étendu), qui sont retirées du texte.
+// Handles [mm:ss.xx], [mm:ss.xxx], [mm:ss], several timestamps per line,
+// [offset:+/-ms], metadata tags ([ar:], [ti:]...) and word tags
+// <mm:ss.xx> (enhanced LRC), which are removed from the text.
 SyncedLyrics ParseLrc(std::string const& lrc);
 
-// Indice de la ligne active à l'instant t (secondes), -1 si aucune.
-// Une ligne n'est plus affichée après maxHoldSeconds sans nouvelle ligne.
+// Index of the line active at time t (seconds), -1 if none.
+// A line stops being shown after maxHoldSeconds without a new line.
 int FindLineIndex(SyncedLyrics const& lyrics, double t, double maxHoldSeconds = 12.0);
 
 }  // namespace Lyrics

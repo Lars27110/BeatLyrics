@@ -1,7 +1,7 @@
 #pragma once
-// Coeur du mod : recherche, classement et sélection des paroles pour le morceau
-// choisi dans le menu. Pur C++ (testé sur PC) : le réseau, le fil principal et
-// la sauvegarde sont injectés via `Services`.
+// Core of the mod: search, ranking and selection of lyrics for the song
+// picked in the menu. Pure C++ (tested on PC): the network, the main thread and
+// saving are injected through `Services`.
 #include "Lrc.hpp"
 #include "Matcher.hpp"
 #include "SelectionStore.hpp"
@@ -15,38 +15,40 @@
 namespace Lyrics {
 
 enum class Status {
-    Idle,         // aucun morceau
-    Searching,    // recherche en cours sur SimpMusic
-    Ready,        // des paroles sont prêtes
-    NeedsChoice,  // des résultats existent mais aucun n'est assez sûr
-    NoResult,     // rien trouvé
-    NoSync,       // trouvé, mais sans synchronisation
-    Error,        // erreur réseau / serveur
-    Disabled,     // l'utilisateur a désactivé les paroles pour ce morceau
+    Idle,         // no song
+    Searching,    // searching SimpMusic
+    Ready,        // lyrics are ready
+    NeedsChoice,  // results exist but none is confident enough
+    NoResult,     // nothing found
+    NoSync,       // found, but without timing
+    Error,        // network / server error
+    Disabled,     // the user turned lyrics off for this song
 };
 
 struct Services {
-    // Bloquant, appelé sur un fil de travail. Renvoie le code HTTP (0 = échec réseau).
+    // Blocking, called on a worker thread. Returns the HTTP code (0 = network failure).
     std::function<long(std::string const& url, std::string& body)> httpGet;
-    // Exécute la fonction sur le fil principal du jeu.
+    // Runs the function on the game's main thread.
     std::function<void(std::function<void()>)> postToMain;
     std::function<std::string()> loadSelections;
     std::function<void(std::string const&)> saveSelections;
-    // Appelé (fil principal) à chaque changement visible par l'interface.
+    // Called (main thread) on every change visible to the UI.
     std::function<void()> onChanged;
+    // Optional diagnostics (thread-safe), goes to the game log.
+    std::function<void(std::string const&)> log;
 };
 
 class Controller : public std::enable_shared_from_this<Controller> {
 public:
     static std::shared_ptr<Controller> Create(Services services);
 
-    // Fil principal. Ne relance pas de recherche si c'est le même morceau et
-    // que le résultat précédent est encore valable.
+    // Main thread. Does not restart the search if it is the same song and
+    // the previous result is still valid.
     void SetLevel(LevelMeta meta);
-    void Refresh();  // force une nouvelle recherche
+    void Refresh();  // forces a new search
 
     Status GetStatus() const { return _status; }
-    std::string StatusText() const;       // texte court pour le bouton
+    std::string StatusText() const;       // short text for the button
     std::string ErrorDetail() const { return _error; }
     LevelMeta const& Level() const { return _level; }
     std::vector<Candidate> const& Candidates() const { return _candidates; }
@@ -60,7 +62,7 @@ public:
     void AdjustOffsetMs(int deltaMs);
     void ResetOffset();
 
-    // Paroles synchronisées à afficher, ou nullptr.
+    // Synced lyrics to display, or nullptr.
     std::shared_ptr<SyncedLyrics const> Current() const { return _current; }
 
 private:
@@ -80,6 +82,7 @@ private:
     void SetCurrentFromSelection();
     void PersistSelection();
     void Notify();
+    void Log(std::string const& message) const;
     SelectionStore LoadStore() const;
 
     Services _services;

@@ -56,13 +56,13 @@ bool ParseLyricsList(std::string const& body, std::vector<Candidate>& out, std::
     rapidjson::Document doc;
     doc.Parse(body.c_str(), body.size());
     if (doc.HasParseError() || !doc.IsObject()) {
-        error = "réponse illisible";
+        error = "unreadable response";
         return false;
     }
     auto success = doc.FindMember("success");
     if (success != doc.MemberEnd() && success->value.IsBool() && !success->value.GetBool()) {
         auto err = doc.FindMember("error");
-        error = "erreur du serveur";
+        error = "server error";
         if (err != doc.MemberEnd() && err->value.IsObject()) {
             std::string reason = GetString(err->value, "reason");
             if (!reason.empty()) error = reason;
@@ -71,7 +71,7 @@ bool ParseLyricsList(std::string const& body, std::vector<Candidate>& out, std::
     }
     auto data = doc.FindMember("data");
     if (data == doc.MemberEnd() || !data->value.IsArray()) {
-        error = "réponse inattendue";
+        error = "unexpected response";
         return false;
     }
     for (auto const& item : data->value.GetArray()) {
@@ -87,7 +87,8 @@ bool ParseLyricsList(std::string const& body, std::vector<Candidate>& out, std::
         c.synced = GetString(item, "syncedLyrics");
         c.hasSynced = HasText(c.synced);
         if (!c.hasSynced) c.synced.clear();
-        c.hasPlain = HasText(GetString(item, "plainLyric"));  // on ne garde pas le texte brut
+        c.hasPlain = HasText(GetString(item, "plainLyric"));  // the plain text is not kept
+        c.source = "SimpMusic";
         if (!c.hasSynced && !c.hasPlain) continue;
         out.push_back(std::move(c));
     }
