@@ -2,7 +2,7 @@
 
 **BeatLyrics** is a Beat Saber Quest mod that displays synchronized song lyrics during gameplay, allowing players to follow along with the music while playing.
 
-Lyrics are retrieved in real time from [LRCLIB](lrclib.net) and [SimpMusic](https://lyrics.simpmusic.org/)
+Lyrics are retrieved in real time from [LRCLIB](https://lrclib.net/) and [SimpMusic](https://lyrics.simpmusic.org/)
 ## ✨ Features
 
 - 🎤 **Live Lyrics Display** — Displays song lyrics directly during gameplay.
