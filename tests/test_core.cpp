@@ -3,6 +3,7 @@
 #include "../src/Lrc.hpp"
 #include "../src/Matcher.hpp"
 #include "../src/SelectionStore.hpp"
+#include "../src/Style.hpp"
 #include "../src/SimpApi.hpp"
 
 #include <chrono>
@@ -285,8 +286,27 @@ static void TestControllerLrcLib() {
     CHECK(!r.c->IsAutomatic() && r.c->Candidates()[static_cast<size_t>(r.c->SelectedIndex())].id == "lrclib:99");
 }
 
+static void TestDisplayAndStyle() {
+    auto l = ParseLrc("[00:10.00]first\n[00:20.00]second\n[00:30.00]\n[00:50.00]third\n");
+    CHECK(FindDisplayIndex(l, 5.0) == -1);          // before the first line
+    CHECK(FindDisplayIndex(l, 10.0) == 0);
+    CHECK(FindDisplayIndex(l, 25.0) == 1);
+    CHECK(FindDisplayIndex(l, 35.0) == 1);          // instrumental break: the last lyric stays
+    CHECK(FindDisplayIndex(l, 400.0) == 3);         // never expires, even long after the end
+    CHECK(NextTextIndex(l, -1) == 0 && NextTextIndex(l, 1) == 3 && NextTextIndex(l, 3) == -1);
+    CHECK(PrevTextIndex(l, 3) == 1 && PrevTextIndex(l, 0) == -1);
+    CHECK(FindDisplayIndex(SyncedLyrics{}, 1.0) == -1);
+
+    Rgb c;
+    CHECK(ParseHexColor("#FF8000", c) && c.r == 1.0f && c.g > 0.50f && c.g < 0.51f && c.b == 0.0f);
+    CHECK(FormatHexColor(c) == "#FF8000");
+    CHECK(ParseHexColor("c7ccdb", c) && FormatHexColor(c) == "#C7CCDB");
+    Rgb keep{0.1f, 0.2f, 0.3f};
+    CHECK(!ParseHexColor("#12", keep) && !ParseHexColor("#GGGGGG", keep) && keep.r == 0.1f);
+}
+
 int main() {
-    TestLrc(); TestLrcLib(); TestControllerLrcLib(); TestMatcher(); TestSimp(); TestStore(); TestController(); TestControllerRestoreAndErrors();
+    TestLrc(); TestDisplayAndStyle(); TestLrcLib(); TestControllerLrcLib(); TestMatcher(); TestSimp(); TestStore(); TestController(); TestControllerRestoreAndErrors();
     if (failures == 0) std::printf("ALL TESTS PASS\n");
     return failures == 0 ? 0 : 1;
 }

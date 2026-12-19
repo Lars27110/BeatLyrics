@@ -19,8 +19,9 @@ void RepositionButton();
 // Updates the button text and the selection window.
 void Refresh();
 
-// "Lyrics" page of the settings menu.
-void SettingsActivated(HMUI::ViewController* self, bool firstActivation, bool addedToHierarchy,
-                       bool screenSystemEnabling);
+// The three pages of the settings menu ("Lyrics", "Lyrics style", "Lyrics sync").
+void SettingsGeneral(HMUI::ViewController* self, bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling);
+void SettingsStyle(HMUI::ViewController* self, bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling);
+void SettingsSync(HMUI::ViewController* self, bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling);
 
 }  // namespace Lyrics::UI

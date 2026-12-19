@@ -133,4 +133,25 @@ int FindLineIndex(SyncedLyrics const& lyrics, double t, double maxHoldSeconds) {
     return index;
 }
 
+int FindDisplayIndex(SyncedLyrics const& lyrics, double t) {
+    auto const& lines = lyrics.lines;
+    if (lines.empty()) return -1;
+    auto it = std::upper_bound(lines.begin(), lines.end(), t, [](double value, Line const& l) { return value < l.time; });
+    int index = static_cast<int>(it - lines.begin()) - 1;
+    while (index >= 0 && lines[static_cast<size_t>(index)].text.empty()) --index;
+    return index;
+}
+
+int NextTextIndex(SyncedLyrics const& lyrics, int index) {
+    for (size_t i = static_cast<size_t>(index + 1); i < lyrics.lines.size(); ++i)
+        if (!lyrics.lines[i].text.empty()) return static_cast<int>(i);
+    return -1;
+}
+
+int PrevTextIndex(SyncedLyrics const& lyrics, int index) {
+    for (int i = index - 1; i >= 0; --i)
+        if (!lyrics.lines[static_cast<size_t>(i)].text.empty()) return i;
+    return -1;
+}
+
 }  // namespace Lyrics

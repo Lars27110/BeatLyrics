@@ -6,10 +6,12 @@
 
 #include "GlobalNamespace/StandardLevelDetailView.hpp"
 #include "HMUI/ViewController.hpp"
+#include "Style.hpp"
 #include "TMPro/FontStyles.hpp"
 #include "TMPro/TextAlignmentOptions.hpp"
 #include "TMPro/TextMeshProUGUI.hpp"
 #include "TMPro/TextOverflowModes.hpp"
+#include "UnityEngine/Color.hpp"
 #include "UnityEngine/GameObject.hpp"
 #include "UnityEngine/Object.hpp"
 #include "UnityEngine/RectTransform.hpp"
@@ -24,7 +26,11 @@
 #include "bsml/shared/BSML/MainThreadScheduler.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <functional>
+#include <span>
+#include <string_view>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -113,7 +119,7 @@ std::string FormatTime(int seconds) {
 
 std::string FormatOffset(int ms) {
     char buf[32];
-    std::snprintf(buf, sizeof(buf), "%+.1f s", static_cast<double>(ms) / 1000.0);
+    std::snprintf(buf, sizeof(buf), "%+d ms", ms);
     return buf;
 }
 
@@ -173,7 +179,7 @@ void RefreshModal() {
     pageText->set_text(StringW("Page " + std::to_string(page + 1) + "/" + std::to_string(pages)));
     prevButton->set_interactable(page > 0);
     nextButton->set_interactable(page + 1 < pages);
-    offsetText->set_text(StringW("Offset: " + FormatOffset(controller->OffsetMs())));
+    offsetText->set_text(StringW("Delay: " + FormatOffset(controller->OffsetMs())));
 }
 
 void BuildModal(UnityEngine::Transform* parent) {
@@ -197,17 +203,17 @@ void BuildModal(UnityEngine::Transform* parent) {
     nextButton = MakeButton(t, ">", 34, -20, 14, 7, 3.4f, []() { ++page; RefreshModal(); });
     pageText = MakeLabel(t, "Page 1/1", 3.2f, 0, -20, 40, 6, TMPro::TextAlignmentOptions::Center);
 
-    offsetText = MakeLabel(t, "Offset: +0.0 s", 3.0f, -32, -29, 34, 6, TMPro::TextAlignmentOptions::Left);
+    offsetText = MakeLabel(t, "Delay: +0 ms", 3.0f, -34, -29, 30, 6, TMPro::TextAlignmentOptions::Left);
     auto nudge = [](int ms) {
         return [ms]() {
             if (auto const& c = App::GetController()) c->AdjustOffsetMs(ms);
         };
     };
-    MakeButton(t, "-0.5", -2, -29, 11, 7, 2.8f, nudge(-500));
-    MakeButton(t, "-0.1", 10, -29, 11, 7, 2.8f, nudge(-100));
-    MakeButton(t, "+0.1", 22, -29, 11, 7, 2.8f, nudge(100));
-    MakeButton(t, "+0.5", 34, -29, 11, 7, 2.8f, nudge(500));
-    MakeButton(t, "0", 45, -29, 8, 7, 2.8f, []() {
+    MakeButton(t, "-100", -6, -29, 11, 7, 2.8f, nudge(-100));
+    MakeButton(t, "-10", 6, -29, 11, 7, 2.8f, nudge(-10));
+    MakeButton(t, "+10", 18, -29, 11, 7, 2.8f, nudge(10));
+    MakeButton(t, "+100", 30, -29, 11, 7, 2.8f, nudge(100));
+    MakeButton(t, "0", 42, -29, 9, 7, 2.8f, []() {
         if (auto const& c = App::GetController()) c->ResetOffset();
     });
 
@@ -298,25 +304,102 @@ void Refresh() {
     RefreshModal();
 }
 
-void SettingsActivated(HMUI::ViewController* self, bool firstActivation, bool, bool) {
-    if (!firstActivation) return;
-    auto* container = BSML::Lite::CreateScrollableSettingsContainer(self->get_transform());
-    auto t = container->get_transform();
+namespace {
 
-    BSML::Lite::CreateToggle(t, StringW("Show lyrics"), Settings::Enabled(),
-                             [](bool v) { Settings::SetEnabled(v); });
-    BSML::Lite::CreateToggle(t, StringW("Show next line"), Settings::ShowNextLine(),
-                             [](bool v) { Settings::SetShowNextLine(v); });
-    BSML::Lite::CreateIncrementSetting(t, StringW("Height (m)"), 1, 0.1f, Settings::Height(), 0.5f, 5.0f,
-                                       [](float v) { Settings::SetHeight(v); });
-    BSML::Lite::CreateIncrementSetting(t, StringW("Distance (m)"), 1, 0.5f, Settings::Distance(), 2.0f, 20.0f,
-                                       [](float v) { Settings::SetDistance(v); });
-    BSML::Lite::CreateIncrementSetting(t, StringW("Text size"), 1, 0.25f, Settings::FontSize(), 1.0f, 8.0f,
-                                       [](float v) { Settings::SetFontSize(v); });
-    BSML::Lite::CreateIncrementSetting(t, StringW("Global offset (ms)"), 0, 50.0f,
-                                       static_cast<float>(Settings::GlobalOffsetMs()), -3000.0f, 3000.0f,
-                                       [](float v) { Settings::SetGlobalOffsetMs(static_cast<int>(std::lround(v))); });
-    auto* note = BSML::Lite::CreateText(t, StringW("Lyrics are fetched live from lrclib.net and lyrics.simpmusic.org. Nothing is downloaded or saved on the headset."), 2.8f);
+struct ColorPreset {
+    char const* name;
+    char const* hex;
+};
+constexpr ColorPreset kPresets[] = {
+    {"White", "#FFFFFF"}, {"Yellow", "#FFE45C"}, {"Orange", "#FF9F43"}, {"Red", "#FF5C5C"},
+    {"Pink", "#FF7EC8"},  {"Purple", "#B388FF"}, {"Blue", "#5CA8FF"},   {"Cyan", "#5CE6FF"},
+    {"Green", "#6CFF8A"}, {"Light gray", "#C7CCDB"}, {"Gray", "#9AA0B4"}, {"Black", "#000000"},
+};
+
+// A page is a scrolling list of controls: keep each page short, like the pages of other mods.
+struct Page {
+    UnityW<UnityEngine::Transform> t;
+
+    void Toggle(char const* label, bool value, void (*set)(bool)) {
+        BSML::Lite::CreateToggle(t, StringW(label), value, [set](bool v) { set(v); });
+    }
+    void Number(char const* label, int decimals, float step, float value, float min, float max, std::function<void(float)> set) {
+        BSML::Lite::CreateIncrementSetting(t, StringW(label), decimals, step, value, min, max, std::move(set));
+    }
+    void Choice(char const* label, std::string const& current, std::span<std::string_view> values, std::function<void(std::string)> set) {
+        BSML::Lite::CreateDropdown(t, StringW(label), StringW(current), values, [set](StringW v) { set(static_cast<std::string>(v)); });
+    }
+    void Color(char const* label, std::string const& hex, void (*set)(std::string const&)) {
+        static std::array<std::string_view, std::size(kPresets) + 1> names = [] {
+            std::array<std::string_view, std::size(kPresets) + 1> n{};
+            for (size_t i = 0; i < std::size(kPresets); ++i) n[i] = kPresets[i].name;
+            n[std::size(kPresets)] = "Custom";
+            return n;
+        }();
+        std::string current = "Custom";
+        for (auto const& p : kPresets)
+            if (hex == p.hex) current = p.name;
+        BSML::Lite::CreateDropdown(t, StringW(label), StringW(current), std::span<std::string_view>(names), [set](StringW v) {
+            std::string chosen = static_cast<std::string>(v);
+            for (auto const& p : kPresets)
+                if (chosen == p.name) set(p.hex);  // "Custom" keeps the current color
+        });
+    }
+};
+
+Page StartPage(HMUI::ViewController* self) {
+    auto* container = BSML::Lite::CreateScrollableSettingsContainer(self->get_transform());
+    return Page{container->get_transform()};
+}
+
+std::array<std::string_view, 3> alignments{"Center", "Left", "Right"};
+std::array<std::string_view, 2> syncModes{"Game", "Audio"};
+
+}  // namespace
+
+// Page 1: what is shown, where, and how big.
+void SettingsGeneral(HMUI::ViewController* self, bool firstActivation, bool, bool) {
+    if (!firstActivation) return;
+    auto p = StartPage(self);
+    p.Toggle("Show lyrics", Settings::Enabled(), Settings::SetEnabled);
+    p.Toggle("Show next line", Settings::ShowNextLine(), Settings::SetShowNextLine);
+    p.Toggle("Show previous line", Settings::ShowPreviousLine(), Settings::SetShowPreviousLine);
+    p.Number("Height (m)", 1, 0.1f, Settings::Height(), 0.5f, 5.0f, [](float v) { Settings::SetHeight(v); });
+    p.Number("Distance (m)", 1, 0.5f, Settings::Distance(), 2.0f, 20.0f, [](float v) { Settings::SetDistance(v); });
+    p.Number("Text size", 2, 0.25f, Settings::FontSize(), 1.0f, 8.0f, [](float v) { Settings::SetFontSize(v); });
+    p.Number("Side lines size (%)", 0, 5.0f, static_cast<float>(Settings::SideLineSizePercent()), 30.0f, 100.0f,
+             [](float v) { Settings::SetSideLineSizePercent(static_cast<int>(std::lround(v))); });
+    p.Number("Line spacing", 1, 0.1f, Settings::LineSpacing(), 0.5f, 2.0f, [](float v) { Settings::SetLineSpacing(v); });
+    p.Choice("Alignment", Settings::Alignment(), std::span<std::string_view>(alignments),
+             [](std::string v) { Settings::SetAlignment(v); });
+}
+
+// Page 2: font, colors, shadow, background.
+void SettingsStyle(HMUI::ViewController* self, bool firstActivation, bool, bool) {
+    if (!firstActivation) return;
+    auto p = StartPage(self);
+    p.Toggle("Montserrat font", Settings::UseCustomFont(), Settings::SetUseCustomFont);
+    p.Color("Current line color", Settings::CurrentColor(), Settings::SetCurrentColor);
+    p.Color("Next line color", Settings::NextColor(), Settings::SetNextColor);
+    p.Color("Previous line color", Settings::PreviousColor(), Settings::SetPreviousColor);
+    p.Toggle("Text shadow", Settings::Shadow(), Settings::SetShadow);
+    p.Number("Shadow opacity", 1, 0.1f, Settings::ShadowOpacity(), 0.0f, 1.0f, [](float v) { Settings::SetShadowOpacity(v); });
+    p.Toggle("Background panel", Settings::Background(), Settings::SetBackground);
+    p.Number("Background opacity", 2, 0.05f, Settings::BackgroundOpacity(), 0.0f, 1.0f,
+             [](float v) { Settings::SetBackgroundOpacity(v); });
+}
+
+// Page 3: timing.
+void SettingsSync(HMUI::ViewController* self, bool firstActivation, bool, bool) {
+    if (!firstActivation) return;
+    auto p = StartPage(self);
+    p.Choice("Sync clock (Game / Audio)", Settings::SyncMode(), std::span<std::string_view>(syncModes),
+             [](std::string v) { Settings::SetSyncMode(v); });
+    p.Number("Global delay (ms)", 0, 10.0f, static_cast<float>(Settings::GlobalOffsetMs()), -3000.0f, 3000.0f,
+             [](float v) { Settings::SetGlobalOffsetMs(static_cast<int>(std::lround(v))); });
+    p.Number("Fade time (ms)", 0, 50.0f, static_cast<float>(Settings::FadeMs()), 0.0f, 1000.0f,
+             [](float v) { Settings::SetFadeMs(static_cast<int>(std::lround(v))); });
+    auto* note = BSML::Lite::CreateText(p.t, StringW("A positive delay shows the lyrics later. The delay of a single song is set in the Lyrics window under the Play button."), 2.8f);
     note->set_fontStyle(TMPro::FontStyles::Normal);
 }
 

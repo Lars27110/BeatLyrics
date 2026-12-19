@@ -1,6 +1,7 @@
 #include "main.hpp"
 
 #include "App.hpp"
+#include "FontLoader.hpp"
 #include "Http.hpp"
 #include "LyricsDisplay.hpp"
 #include "LyricsUI.hpp"
@@ -79,6 +80,7 @@ MOD_EXTERN_FUNC void late_load() noexcept {
     Lyrics::Settings::Load();
     BSML::Init();
     Lyrics::Http::Init();
+    Lyrics::FontLoader::ExtractEmbedded();
 
     Lyrics::Services services;
     services.httpGet = [](std::string const& url, std::string& body) { return Lyrics::Http::Get(url, body); };
@@ -90,7 +92,9 @@ MOD_EXTERN_FUNC void late_load() noexcept {
     Lyrics::App::SetController(Lyrics::Controller::Create(std::move(services)));
 
     SongCore::API::LevelSelect::GetLevelWasSelectedEvent() += OnLevelSelected;
-    BSML::Register::RegisterSettingsMenu("Lyrics", &Lyrics::UI::SettingsActivated, false);
+    BSML::Register::RegisterSettingsMenu("Lyrics", &Lyrics::UI::SettingsGeneral, false);
+    BSML::Register::RegisterSettingsMenu("Lyrics style", &Lyrics::UI::SettingsStyle, false);
+    BSML::Register::RegisterSettingsMenu("Lyrics sync", &Lyrics::UI::SettingsSync, false);
 
     INSTALL_HOOK(Lyrics::Logger, StandardLevelDetailView_OnEnable);
     INSTALL_HOOK(Lyrics::Logger, StandardLevelDetailView_OnDisable);

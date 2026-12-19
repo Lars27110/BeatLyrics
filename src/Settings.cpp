@@ -105,6 +105,35 @@ void SetFontSize(float value) { Write<float>("fontSize", value); }
 int GlobalOffsetMs() { return Read<int>("globalOffsetMs", 0); }
 void SetGlobalOffsetMs(int value) { Write<int>("globalOffsetMs", value); }
 
+bool UseCustomFont() { return Read<bool>("useCustomFont", true); }
+void SetUseCustomFont(bool value) { Write<bool>("useCustomFont", value); }
+std::string CurrentColor() { return Read<std::string>("currentColor", "#FFFFFF"); }
+void SetCurrentColor(std::string const& hex) { WriteString("currentColor", hex); }
+std::string NextColor() { return Read<std::string>("nextColor", "#C7CCDB"); }
+void SetNextColor(std::string const& hex) { WriteString("nextColor", hex); }
+std::string PreviousColor() { return Read<std::string>("previousColor", "#9AA0B4"); }
+void SetPreviousColor(std::string const& hex) { WriteString("previousColor", hex); }
+bool Shadow() { return Read<bool>("shadow", true); }
+void SetShadow(bool value) { Write<bool>("shadow", value); }
+float ShadowOpacity() { return Read<float>("shadowOpacity", 0.8f); }
+void SetShadowOpacity(float value) { Write<float>("shadowOpacity", value); }
+bool Background() { return Read<bool>("background", false); }
+void SetBackground(bool value) { Write<bool>("background", value); }
+float BackgroundOpacity() { return Read<float>("backgroundOpacity", 0.35f); }
+void SetBackgroundOpacity(float value) { Write<float>("backgroundOpacity", value); }
+bool ShowPreviousLine() { return Read<bool>("showPreviousLine", false); }
+void SetShowPreviousLine(bool value) { Write<bool>("showPreviousLine", value); }
+int SideLineSizePercent() { return Read<int>("sideLineSize", 62); }
+void SetSideLineSizePercent(int value) { Write<int>("sideLineSize", value); }
+float LineSpacing() { return Read<float>("lineSpacing", 1.0f); }
+void SetLineSpacing(float value) { Write<float>("lineSpacing", value); }
+int FadeMs() { return Read<int>("fadeMs", 150); }
+void SetFadeMs(int value) { Write<int>("fadeMs", value); }
+std::string Alignment() { return Read<std::string>("alignment", "Center"); }
+void SetAlignment(std::string const& value) { WriteString("alignment", value); }
+std::string SyncMode() { return Read<std::string>("syncMode", "Game"); }
+void SetSyncMode(std::string const& value) { WriteString("syncMode", value); }
+
 std::string Selections() { return Read<std::string>("selections", "{}"); }
 void SetSelections(std::string const& json) { WriteString("selections", json); }
 

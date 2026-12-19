@@ -25,4 +25,13 @@ SyncedLyrics ParseLrc(std::string const& lrc);
 // A line stops being shown after maxHoldSeconds without a new line.
 int FindLineIndex(SyncedLyrics const& lyrics, double t, double maxHoldSeconds = 12.0);
 
+// Index of the last line WITH text whose timestamp is <= t, or -1 before the first line.
+// Never expires and skips empty (instrumental) lines, so the last lyric stays visible.
+int FindDisplayIndex(SyncedLyrics const& lyrics, double t);
+
+// First line with text after `index` (use -1 to get the very first one), or -1.
+int NextTextIndex(SyncedLyrics const& lyrics, int index);
+// Last line with text before `index`, or -1.
+int PrevTextIndex(SyncedLyrics const& lyrics, int index);
+
 }  // namespace Lyrics
